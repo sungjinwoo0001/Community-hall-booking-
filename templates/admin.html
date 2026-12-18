@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Admin dashboard · HallSpace{% endblock %}
+{% block content %}
+<div class="eyebrow">MANAGEMENT CONSOLE</div><h1>Admin dashboard</h1><p class="lead">Monitor reservations and manage venue bookings.</p>
+<div class="stats"><div><small>TOTAL BOOKINGS</small><strong>{{ total }}</strong></div><div><small>CONFIRMED</small><strong>{{ confirmed }}</strong></div><div><small>LISTED HALLS</small><strong>{{ halls }}</strong></div></div>
+<div class="section-head"><h2>All reservations</h2><span class="muted">Latest first</span></div>
+<div class="table-wrap"><table><thead><tr><th>ID / Customer</th><th>Venue</th><th>Date & time</th><th>Event</th><th>Status</th><th>Action</th></tr></thead><tbody>
+{% for b in bookings %}<tr><td><strong>#HS{{ "%04d"|format(b.id) }}</strong><br>{{ b.customer_name }}<small>{{ b.email }} · {{ b.phone }}</small></td><td>{{ b.hall_name }}</td><td>{{ b.booking_date }}<br>{{ b.start_time }}–{{ b.end_time }}</td><td>{{ b.event_type }}<br>{{ b.guests }} guests</td><td><span class="pill {{ b.status|lower }}">{{ b.status }}</span></td><td>{% if b.status == 'Pending' %}<form method="post" action="{{ url_for('confirm_booking', booking_id=b.id) }}" style="display:inline"><button class="link-btn confirm" type="submit">Confirm</button></form>{% endif %}{% if b.status != 'Cancelled' %}<form method="post" action="{{ url_for('cancel_booking', booking_id=b.id) }}" style="display:inline" onsubmit="return confirm('Cancel this booking?')"><button class="link-btn" type="submit">Cancel</button></form>{% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="6">No bookings yet.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="notice">Demo note: this admin page has no login protection. Add authentication before deploying it publicly.</p>
+{% endblock %}

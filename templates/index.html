@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% block title %}Explore halls · HallSpace{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="eyebrow">YOUR EVENT. YOUR SPACE.</div>
+  <h1>Find a space for<br><span>every occasion.</span></h1>
+  <p>Discover and book community halls for celebrations, meetings and events.</p>
+  <form class="searchbar" method="get" id="searchForm">
+    <input type="hidden" name="lat" id="latInput" value="{{ lat }}">
+    <input type="hidden" name="lng" id="lngInput" value="{{ lng }}">
+    <label>Location<input name="location" id="locationInput" value="{{ location }}" placeholder="e.g. Mysore, Bengaluru, Ponnampet"></label>
+    <label>Guests<input name="guests" type="number" min="1" value="{{ guests }}" placeholder="How many?"></label>
+    <label>Date<input name="date" type="date" value="{{ date }}"></label>
+    <label>Start time<input name="start_time" type="time" value="{{ start_time }}"></label>
+    <label>Hours<input name="hours" type="number" min="1" max="24" value="{{ hours }}" placeholder="Hrs"></label>
+    <button class="btn secondary" type="button" id="nearMeBtn">📍 Near me</button>
+    {% if lat and lng %}<a class="btn secondary" href="/">All cities</a>{% endif %}
+    <button class="btn" type="submit">Find a hall</button>
+  </form>
+</section>
+<section class="section-head"><div><div class="eyebrow">HANDPICKED VENUES</div><h2>{{ 'Halls near your location' if lat and lng else 'Popular community halls' }}</h2></div><span class="muted">{{ halls|length }} venues found{% if lat and lng %} within {{ radius_km }} km · <a href="https://www.google.com/maps/search/community+halls/@{{ lat }},{{ lng }},13z" target="_blank" rel="noopener">Open in Google Maps ↗</a>{% endif %}</span></section>
+<div class="hall-grid">
+{% for hall in halls %}
+  <article class="hall-card">
+    <div class="hall-art">{{ hall.emoji }}<span class="art-tag">{{ 'COMMUNITY VENUE' if hall.id else 'LIVE NEARBY VENUE' }}</span></div>
+    <div class="card-body"><div class="muted">📍 {{ hall.location }}{% if hall.distance_km is defined %} · <strong>{{ hall.distance_km }} km</strong>{% endif %}</div><h3>{{ hall.name }}</h3><p>{{ hall.description }}</p>
+      {% if hall.id %}
+      <div class="meta"><span>👥 Up to {{ hall.capacity }}</span><strong>₹{{ "%.0f"|format(hall.price) }} <small>/ hour</small></strong></div>
+      {% if date %}<div class="meta"><span class="pill {{ 'cancelled' if hall.booked else '' }}">{{ 'Booked' if hall.booked else 'Available' }}</span><small>{{ hall.slots|join(', ') if hall.slots else 'Free all day' }}</small></div>{% endif %}
+      <a class="btn full" href="{{ url_for('hall_detail', hall_id=hall.id, date=date or None, start_time=start_time or None, end_time=end_time or None) }}">View details</a>
+      {% if hall.lat and hall.lng %}<div style="margin-top:8px;text-align:center"><a class="muted" href="https://www.google.com/maps/{{ 'dir/?api=1&origin=' ~ lat ~ ',' ~ lng ~ '&destination=' ~ hall.lat ~ ',' ~ hall.lng if lat and lng else 'search/?api=1&query=' ~ hall.lat ~ ',' ~ hall.lng }}" target="_blank" rel="noopener">Google Maps ↗</a></div>{% endif %}
+      {% else %}
+      <a class="btn full secondary" href="{{ hall.maps_url }}" target="_blank" rel="noopener">Open in Google Maps ↗</a>
+      {% endif %}
+    </div>
+  </article>
+{% else %}<p>{% if lat and lng %}No halls were found within {{ radius_km }} km of your device. <a href="https://www.google.com/maps/search/community+halls/@{{ lat }},{{ lng }},13z" target="_blank" rel="noopener">Search nearby on Google Maps ↗</a> or <a href="/">view all cities</a>.{% else %}No halls match those filters. Try a different location or guest count.{% endif %}</p>{% endfor %}
+</div>
+<script>
+(() => {
+  const form = document.getElementById("searchForm");
+  const latEl = document.getElementById("latInput");
+  const lngEl = document.getElementById("lngInput");
+  const locEl = document.getElementById("locationInput");
+  const nearBtn = document.getElementById("nearMeBtn");
+
+  const applyCoords = (lat, lng, clearLoc) => {
+    latEl.value = lat.toFixed(6);
+    lngEl.value = lng.toFixed(6);
+    if (clearLoc) locEl.value = "";
+    try { sessionStorage.setItem("hallspace_coords", JSON.stringify({ lat, lng })); } catch {}
+    form.submit();
+  };
+
+  nearBtn.addEventListener("click", () => {
+    if (!navigator.geolocation) return alert("Geolocation is not supported by your browser.");
+    nearBtn.disabled = true;
+    nearBtn.textContent = "Locating…";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyCoords(pos.coords.latitude, pos.coords.longitude, true),
+      () => { nearBtn.disabled = false; nearBtn.textContent = "📍 Near me"; alert("Allow location access in your browser to find nearby halls."); },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+
+  if (navigator.geolocation && !latEl.value && !locEl.value && !sessionStorage.getItem("hallspace_geo_asked")) {
+    sessionStorage.setItem("hallspace_geo_asked", "1");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyCoords(pos.coords.latitude, pos.coords.longitude, false),
+      () => {},
+      { timeout: 6000 }
+    );
+  }
+})();
+</script>
+{% endblock %}

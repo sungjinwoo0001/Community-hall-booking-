@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}My bookings · HallSpace{% endblock %}
+{% block content %}
+<section class="narrow"><div class="eyebrow">YOUR RESERVATIONS</div><h1>My bookings</h1><p class="lead">Enter the email used during booking to find your reservations.</p>
+<form method="get" class="lookup"><input type="email" name="email" value="{{ email }}" required placeholder="Your booking email"><button class="btn">Find bookings</button></form>
+{% if email %}{% if bookings %}<div class="booking-results">{% for b in bookings %}<article class="result-card"><div><strong>{{ b.hall_name }}</strong><span>{{ b.booking_date }} · {{ b.start_time }}–{{ b.end_time }}</span><span>{{ b.event_type }} · {{ b.guests }} guests</span></div><span class="pill {{ b.status|lower }}">{{ b.status }}</span></article>{% endfor %}</div>{% else %}<p class="muted">No bookings found for that email.</p>{% endif %}{% endif %}
+</section>
+{% endblock %}

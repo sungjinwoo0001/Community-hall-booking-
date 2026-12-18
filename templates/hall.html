@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}{{ hall.name }} · HallSpace{% endblock %}
+{% block content %}
+<a class="back" href="/">← Back to halls</a>
+<div class="detail-grid">
+ <section>
+  <div class="detail-art">{{ hall.emoji }}</div>
+  <div class="eyebrow">COMMUNITY VENUE · {{ hall.location|upper }}</div>
+  <h1>{{ hall.name }}</h1><p class="lead">{{ hall.description }}.</p>
+  <div class="info-row"><div><strong>👥 {{ hall.capacity }}</strong><span>Guest capacity</span></div><div><strong>₹{{ "%.0f"|format(hall.price) }}</strong><span>Price per hour</span></div><div><strong>📍 {{ hall.location }}</strong><span>Location</span></div></div>
+  <h3>Booking information</h3><p class="muted">Choose your event date and time. Your booking request is sent to the admin for confirmation, provided the slot is available.</p>
+  <h3>Existing reservations</h3>
+  {% if booked %}<div class="slot-list">{% for slot in booked %}<div>{{ slot.booking_date }} · {{ slot.start_time }}–{{ slot.end_time }}</div>{% endfor %}</div>{% else %}<p class="muted">No reservations yet.</p>{% endif %}
+ </section>
+ <aside class="booking-panel"><div class="eyebrow">RESERVE THIS VENUE</div><h2>Book your event</h2>
+  <form method="post" action="{{ url_for('book', hall_id=hall.id) }}" class="booking-form">
+   <label>Full name<input name="customer_name" required placeholder="Your name"></label>
+   <label>Email address<input name="email" type="email" required placeholder="you@example.com"></label>
+   <label>Phone number<input name="phone" required pattern="[0-9+() -]{7,18}" placeholder="Mobile number"></label>
+   <label>Event type<select name="event_type" required><option value="">Select event</option><option>Wedding / Reception</option><option>Birthday</option><option>Community meeting</option><option>Workshop / Seminar</option><option>Cultural event</option><option>Other</option></select></label>
+   <label>Event date<input name="booking_date" type="date" value="{{ request.args.get('date', '') }}" required></label>
+   <div class="two"><label>Start time<input name="start_time" type="time" value="{{ request.args.get('start_time', '') }}" required></label><label>End time<input name="end_time" type="time" value="{{ request.args.get('end_time', '') }}" required></label></div>
+   <label>Number of guests<input name="guests" type="number" min="1" max="{{ hall.capacity }}" required placeholder="Expected guests"></label>
+   <label>Additional notes<textarea name="notes" rows="3" placeholder="Any special requirements?"></textarea></label>
+   <button class="btn full" type="submit">Confirm booking →</button>
+   <small class="muted">No payment gateway is connected in this student demo.</small>
+  </form>
+ </aside>
+</div>
+{% endblock %}

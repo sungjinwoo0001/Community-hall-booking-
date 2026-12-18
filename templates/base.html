@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HallSpace{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">Hall<span>Space</span></a>
+  <nav><a href="/">Explore halls</a><a href="/my-bookings">My bookings</a><a href="/admin">Admin</a></nav>
+</header>
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}{% for category,message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}{% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer>HallSpace · Community Hall Booking Management System</footer>
+
+<div class="chat-widget" id="chatWidget">
+  <button class="chat-fab" id="chatToggle" type="button" aria-expanded="false" aria-controls="chatPanel">
+    <span class="chat-fab-dot">✨</span> AI Hall Finder
+  </button>
+  <section class="chat-panel" id="chatPanel" aria-label="AI Hall Recommendation Chatbot" hidden>
+    <header class="chat-head">
+      <div>
+        <strong>HallSpace AI</strong>
+        <small>Instant venue recommendations</small>
+      </div>
+      <div class="chat-head-actions">
+        <button class="chat-icon-btn" id="chatClear" type="button" title="Clear chat">Clear</button>
+        <button class="chat-icon-btn" id="chatClose" type="button" aria-label="Close chat">✕</button>
+      </div>
+    </header>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-chips" id="chatChips">
+      <button type="button" class="chat-chip" data-prompt="Halls near me">📍 Near me</button>
+      <button type="button" class="chat-chip" data-prompt="Wedding hall in Mysore for 500 guests">Wedding in Mysore</button>
+      <button type="button" class="chat-chip" data-prompt="Budget hall in Bengaluru under ₹250">Budget in Bengaluru</button>
+      <button type="button" class="chat-chip" data-prompt="Cultural concert venue in Bengaluru">Concert venue</button>
+      <button type="button" class="chat-chip" data-prompt="Birthday hall in Mysore for 150 guests">Birthday in Mysore</button>
+    </div>
+    <form class="chat-form" id="chatForm">
+      <input id="chatInput" type="text" placeholder="e.g. Mysore hall for 300 guests under ₹300" autocomplete="off" required>
+      <button class="btn" type="submit" id="chatSend">Ask</button>
+    </form>
+  </section>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "hallspace_chat_v1";
+  const OPEN_KEY = "hallspace_chat_open";
+  const toggleBtn = document.getElementById("chatToggle");
+  const panel = document.getElementById("chatPanel");
+  const closeBtn = document.getElementById("chatClose");
+  const clearBtn = document.getElementById("chatClear");
+  const messagesEl = document.getElementById("chatMessages");
+  const chipsEl = document.getElementById("chatChips");
+  const form = document.getElementById("chatForm");
+  const input = document.getElementById("chatInput");
+  const sendBtn = document.getElementById("chatSend");
+
+  let messages = [];
+  try {
+    messages = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "[]");
+  } catch { messages = []; }
+  if (!Array.isArray(messages) || !messages.length) {
+    messages = [{
+      role: "assistant",
+      content: "Hi! Ask me for hall recommendations by city (Mysore, Bengaluru, Kodagu), guest count, budget, event type, or date.",
+      recommendations: []
+    }];
+  }
+
+  const save = () => {
+    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-20))); } catch {}
+  };
+
+  const setOpen = (open) => {
+    panel.hidden = !open;
+    toggleBtn.setAttribute("aria-expanded", String(open));
+    try { sessionStorage.setItem(OPEN_KEY, open ? "1" : "0"); } catch {}
+    if (open) setTimeout(() => input.focus(), 50);
+  };
+
+  const render = () => {
+    messagesEl.innerHTML = "";
+    messages.forEach((m) => {
+      const wrap = document.createElement("div");
+      wrap.className = "chat-msg " + (m.role === "user" ? "user" : "bot");
+
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble";
+      bubble.textContent = m.content;
+      wrap.appendChild(bubble);
+
+      if (Array.isArray(m.recommendations) && m.recommendations.length) {
+        const list = document.createElement("div");
+        list.className = "chat-recs";
+        m.recommendations.forEach((rec) => {
+          const card = document.createElement("a");
+          card.className = "chat-rec-card";
+          card.href = rec.url;
+          if (!rec.id) { card.target = "_blank"; card.rel = "noopener"; }
+
+          const top = document.createElement("div");
+          top.className = "chat-rec-top";
+          const title = document.createElement("strong");
+          title.textContent = `${rec.emoji || "🏛️"} ${rec.name}`;
+          const price = document.createElement("span");
+          price.className = "chat-rec-price";
+          price.textContent = rec.price != null ? `₹${rec.price}/hr` : "Google Maps";
+          top.append(title, price);
+
+          const loc = document.createElement("div");
+          loc.className = "chat-rec-loc";
+          loc.textContent = `📍 ${rec.location}`;
+
+          const reason = document.createElement("div");
+          reason.className = "chat-rec-meta";
+          reason.textContent = rec.reason;
+
+          const cta = document.createElement("span");
+          cta.className = "chat-rec-cta";
+          cta.textContent = !rec.id ? "Open in Google Maps ↗" : (rec.available === false ? "Check other slots →" : "View & book →");
+
+          card.append(top, loc, reason, cta);
+          list.appendChild(card);
+        });
+        wrap.appendChild(list);
+      }
+      messagesEl.appendChild(wrap);
+    });
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  };
+
+  const getCoords = (askIfMissing) => new Promise((resolve) => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("hallspace_coords") || "null");
+      if (saved && typeof saved.lat === "number" && typeof saved.lng === "number") return resolve(saved);
+    } catch {}
+    if (!askIfMissing || !navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        try { sessionStorage.setItem("hallspace_coords", JSON.stringify(coords)); } catch {}
+        resolve(coords);
+      },
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 6000 }
+    );
+  });
+
+  const sendMessage = async (text) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const historyPayload = messages.map((m) => ({ role: m.role, content: m.content }));
+    messages.push({ role: "user", content: clean, recommendations: [] });
+    save();
+    render();
+    input.value = "";
+    sendBtn.disabled = true;
+
+    const typing = document.createElement("div");
+    typing.className = "chat-msg bot";
+    const tb = document.createElement("div");
+    tb.className = "chat-bubble typing";
+    tb.textContent = "Finding matching halls…";
+    typing.appendChild(tb);
+    messagesEl.appendChild(typing);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    try {
+      const wantsNear = /\b(near\s*me|nearby|closest|nearest|around\s*me|my\s*location)\b/i.test(clean);
+      const coords = await getCoords(wantsNear);
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: clean, history: historyPayload, ...(coords || {}) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Unable to fetch recommendations.");
+      messages.push({
+        role: "assistant",
+        content: data.reply,
+        recommendations: data.recommendations || []
+      });
+    } catch (err) {
+      messages.push({
+        role: "assistant",
+        content: err.message || "Something went wrong. Please try again.",
+        recommendations: []
+      });
+    } finally {
+      sendBtn.disabled = false;
+      save();
+      render();
+    }
+  };
+
+  toggleBtn.addEventListener("click", () => setOpen(panel.hidden));
+  closeBtn.addEventListener("click", () => setOpen(false));
+  clearBtn.addEventListener("click", () => {
+    messages = [{
+      role: "assistant",
+      content: "Chat cleared. Tell me your preferred city, guest count, or event type!",
+      recommendations: []
+    }];
+    save();
+    render();
+  });
+  chipsEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".chat-chip");
+    if (btn) sendMessage(btn.dataset.prompt || btn.textContent);
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendMessage(input.value);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !panel.hidden) setOpen(false);
+  });
+
+  render();
+  try {
+    if (sessionStorage.getItem(OPEN_KEY) === "1") setOpen(true);
+  } catch {}
+})();
+</script>
+</body></html>
